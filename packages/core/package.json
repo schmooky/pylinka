@@ -73,7 +73,7 @@
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.71",
-    "pixi.js": "^8"
+    "pixi.js": "^8.23.0"
   },
   "peerDependencies": {
     "pixi.js": "^8"

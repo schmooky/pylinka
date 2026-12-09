@@ -12,7 +12,7 @@ export default defineConfig({
   integrations: [
     react(),
     // /capture and /editor are app pages, not content — keep them out of search.
-    sitemap({ filter: (page) => !/\/(capture|editor)\/?$/.test(page) }),
+    sitemap({ filter: (page) => !/\/(capture|editor|canvas-lab)\/?$/.test(page) }),
   ],
   vite: {
     plugins: [tailwindcss()],

@@ -8,7 +8,9 @@
     "build": "astro build",
     "preview": "astro preview",
     "typecheck": "astro check",
-    "gen-previews": "node scripts/gen-previews.mjs"
+    "gen-previews": "node scripts/gen-previews.mjs",
+    "check:canvas": "node scripts/canvas-check.mjs",
+    "bench:canvas": "node scripts/canvas-bench.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.2.1",
@@ -31,7 +33,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "astro": "^5.1.0",
-    "pixi.js": "^8.19.0",
+    "pixi.js": "^8.23.0",
     "playwright": "1.61.1",
     "revolt-fx": "1.3.6",
     "tailwindcss": "^4.0.0",

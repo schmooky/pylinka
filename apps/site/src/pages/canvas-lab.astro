@@ -1,0 +1,541 @@
+---
+// Canvas lab (not linked from nav): plays any recipe through the pixi runtime
+// on a chosen renderer, and holds the two checks behind the Canvas tier.
+//
+//   /canvas-lab?renderer=canvas|webgl1|webgl2|webgpu&recipe=<slug>
+//     &at=<frames>  run that many fixed steps, then hold the frame
+//     &mask         a pixi Graphics mask on the particle layer
+//     &blur         a pixi BlurFilter on the particle layer
+//     &rt           with at: also draw the layer through a render texture
+//     &mark         every system draws a lettered 2x2 test sheet
+//
+// window.__lab.parity(slug)  WebGL1 and Canvas, same seed, same fixed step,
+//                            compared pixel by pixel (scripts/canvas-check.mjs)
+// window.__lab.bench(...)    frame time at a given particle count
+//                            (scripts/canvas-bench.mjs)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Pylinka canvas lab</title>
+  </head>
+  <body style="margin:0;background:#0a0a0a;color:#ddd;font:12px ui-monospace,monospace">
+    <form id="bar" style="display:flex;gap:8px;align-items:center;padding:8px;flex-wrap:wrap">
+      <label>renderer
+        <select name="renderer">
+          <option value="canvas">canvas</option>
+          <option value="webgl1">webgl1</option>
+          <option value="webgl2">webgl2</option>
+          <option value="webgpu">webgpu</option>
+        </select>
+      </label>
+      <label>recipe <select name="recipe"></select></label>
+      <span id="hud">booting…</span>
+    </form>
+    <div id="stage" style="padding:0 8px"></div>
+    <script>
+      import { Application, BlurFilter, Container, Graphics, Rectangle, Sprite } from 'pixi.js';
+      import {
+        createPylinka,
+        registerPylinka,
+        type CompiledMaskOptions,
+        type PylinkaRuntime,
+        type TextureInput,
+      } from '@pylinka/core/pixi';
+      import { createPathDriver, type PathDriver } from '@pylinka/core';
+      import type { PylinkaProject } from '@pylinka/graph';
+      import { RECIPES, type Recipe, type RecipeAtlas } from '../recipes/data';
+      import type { EditorProject } from '../editor/types';
+
+      type Kind = 'canvas' | 'webgl1' | 'webgl2' | 'webgpu';
+      const W = 640;
+      const H = 400;
+      /** stage scale: recipes are authored small, the gallery shows them at about this size */
+      const ZOOM = 1.6;
+
+      const loadImage = (url: string) =>
+        new Promise<HTMLImageElement>((res, rej) => {
+          const i = new Image();
+          i.onload = () => res(i);
+          i.onerror = () => rej(new Error(`could not load ${url}`));
+          i.src = url;
+        });
+
+      async function makeApp(kind: Kind, resolution = 1, preserve = true): Promise<Application> {
+        const app = new Application();
+        await app.init({
+          width: W,
+          height: H,
+          preference: kind === 'canvas' ? 'canvas' : kind === 'webgpu' ? 'webgpu' : 'webgl',
+          ...(kind === 'webgl1' ? { preferWebGLVersion: 1 as const } : {}),
+          // opaque: on a transparent buffer the 2D compositing modes and the GL
+          // blend functions stop agreeing, and no game draws particles on nothing
+          background: '#0b0b10',
+          backgroundAlpha: 1,
+          antialias: false,
+          resolution,
+          autoDensity: true,
+          autoStart: false,
+          sharedTicker: false,
+          // the parity check copies the canvas after a render; the bench does not
+          preserveDrawingBuffer: preserve,
+        });
+        // squares under the particles: blending is checked against colour, not only black
+        const under = new Graphics();
+        const tones = [0x1d3557, 0x6b2737, 0x2a5a3a, 0x8a7a3a];
+        for (let x = 0; x < 8; x++)
+          for (let y = 0; y < 5; y++) under.rect(24 + x * 78, 20 + y * 76, 44, 44).fill({ color: tones[(x + y) % 4]! });
+        app.stage.addChild(under);
+        return app;
+      }
+
+      /** A recipe's atlas as a createPylinka texture. A fixed row, so two runs pick the same one. */
+      const texture = (a: RecipeAtlas): TextureInput => ({
+        image: a.url,
+        cols: a.cols,
+        rows: a.rows,
+        frameW: a.frameW,
+        frameH: a.frameH,
+        pad: a.pad,
+        fps: a.fps,
+        play: a.play,
+        pick: a.pick,
+        row: 0,
+      });
+
+      /**
+       * ?mark: every system draws this instead of its own texture. A 2x2 sheet,
+       * one letter per cell, a red bar along the top of each: it shows at a
+       * glance which way up a renderer draws a frame and which row it picks.
+       */
+      function markSheet(): HTMLCanvasElement {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const g = c.getContext('2d')!;
+        g.font = 'bold 96px sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        ['A', 'B', 'C', 'D'].forEach((ch, i) => {
+          const x = (i % 2) * 128;
+          const y = Math.floor(i / 2) * 128;
+          g.fillStyle = ['#2b6', '#26b', '#b62', '#b2b'][i]!;
+          g.fillRect(x + 4, y + 4, 120, 120);
+          g.fillStyle = '#f00';
+          g.fillRect(x + 4, y + 4, 120, 16);
+          g.fillStyle = '#fff';
+          g.fillText(ch, x + 64, y + 72);
+        });
+        return c;
+      }
+      const MARK = new URLSearchParams(location.search).has('mark') ? markSheet() : undefined;
+
+      interface Scene {
+        runtime: PylinkaRuntime;
+        /** advance one fixed step to time t (seconds) */
+        step(t: number): void;
+        alive(): number;
+        culled(): number;
+        destroy(): void;
+      }
+
+      /** Scale how much a project emits: flow rate, burst count and pool size. */
+      function scaled(project: PylinkaProject, factor: number): PylinkaProject {
+        if (factor === 1) return project;
+        return {
+          ...project,
+          systems: project.systems.map((s) => ({
+            ...s,
+            capacity: Math.max(1, Math.ceil(s.capacity * factor)),
+            emitter: {
+              ...s.emitter,
+              rate: s.emitter.rate * factor,
+              ...(s.emitter.rateOverDistance !== undefined ? { rateOverDistance: s.emitter.rateOverDistance * factor } : {}),
+              ...(s.emitter.burst ? { burst: { ...s.emitter.burst, count: Math.ceil(s.emitter.burst.count * factor) } } : {}),
+            },
+          })),
+        };
+      }
+
+      async function play(
+        app: Application,
+        recipe: Recipe,
+        o: { seed?: number; factor?: number; maxParticles?: number; stats?: boolean } = {},
+      ): Promise<Scene> {
+        const project = scaled(recipe.project, o.factor ?? 1);
+        const extras = recipe.project as EditorProject;
+        const systems = project.systems.filter((s) => s.enabled);
+        const textures: Record<string, TextureInput> = {};
+        const emissionMasks: Record<string, CompiledMaskOptions> = {};
+        for (const sys of systems) {
+          const a = recipe.systemAtlases?.[sys.id] ?? (recipe.atlas && sys.id === project.systems[0]!.id ? recipe.atlas : undefined);
+          if (MARK) textures[sys.name] = { image: MARK, cols: 2, rows: 2, fps: 1, play: 'loop', pick: 'per-spawn', row: 0 };
+          else if (a) textures[sys.name] = texture(a);
+          const m = extras.systemMasks?.[sys.id];
+          if (m) emissionMasks[sys.name] = { image: await loadImage(m.src), width: m.width, offset: m.offset };
+        }
+        const nameOf = new Map(systems.map((s) => [s.id, s.name]));
+        const subEmitters: Record<string, string> = {};
+        for (const [child, parent] of Object.entries(recipe.subEmitters ?? {})) {
+          const c = nameOf.get(child);
+          const p = nameOf.get(parent);
+          if (c && p) subEmitters[c] = p;
+        }
+        const runtime = await createPylinka(project, {
+          renderer: app.renderer,
+          // capture mode: a seed and a fixed step make two runs simulate the same particles
+          seed: o.seed ?? 1234,
+          fixedStep: 1 / 60,
+          textures,
+          emissionMasks,
+          subEmitters,
+          ...(o.maxParticles !== undefined ? { canvasMaxParticles: o.maxParticles } : {}),
+          ...(o.stats === false ? { stats: false } : {}),
+        });
+        const world = new Container();
+        world.scale.set(ZOOM);
+        app.stage.addChild(world);
+        const views = systems.map((s) => runtime.systems[s.name]!).filter(Boolean);
+        for (const v of views) world.addChild(v.view);
+
+        const w = W / ZOOM;
+        const h = H / ZOOM;
+        const drivers: (PathDriver | undefined)[] = systems.map((s) => {
+          const path = extras.systemPaths?.[s.id];
+          return path && path.points.length >= 2
+            ? createPathDriver(
+                path.points.map((p) => [p[0] * w, p[1] * h] as [number, number]),
+                { duration: path.duration, mode: path.mode, closed: path.closed },
+              )
+            : undefined;
+        });
+        // same placement as /capture: trails orbit, ambient sits high, the rest are centred
+        const emitterAt = (t: number): [number, number] => {
+          if (recipe.group === 'trails') {
+            const r = Math.min(w, h) * 0.26;
+            return [w / 2 + Math.cos(t * 1.5) * r, h / 2 + Math.sin(t * 1.5) * r];
+          }
+          if (recipe.group === 'ambient') return [w / 2, h * 0.12];
+          return [w / 2, h / 2];
+        };
+        return {
+          runtime,
+          step(t: number) {
+            systems.forEach((s, i) => {
+              const v = runtime.systems[s.name];
+              if (!v) return;
+              const [x, y] = drivers[i] ? drivers[i]!.at(t) : emitterAt(t);
+              v.setEmitterPosition(x, y);
+            });
+            runtime.update(1 / 60);
+          },
+          alive: () => views.reduce((n, v) => n + v.stats.aliveCount, 0),
+          culled: () => views.reduce((n, v) => n + (v.stats.culledCount ?? 0), 0),
+          destroy() {
+            runtime.destroy();
+            world.destroy();
+          },
+        };
+      }
+
+      // ---- parity: WebGL1 against Canvas ------------------------------------
+
+      const scratch = document.createElement('canvas');
+      scratch.width = W;
+      scratch.height = H;
+      const sctx = scratch.getContext('2d', { willReadFrequently: true })!;
+      function pixels(app: Application): Uint8ClampedArray {
+        sctx.globalCompositeOperation = 'copy';
+        sctx.drawImage(app.canvas, 0, 0, W, H);
+        return sctx.getImageData(0, 0, W, H).data;
+      }
+
+      interface Diff {
+        frame: number;
+        /** mean absolute channel difference over all pixels, in 8-bit levels */
+        mean: number;
+        /** the same over the pixels the effect touches on either renderer */
+        meanLit: number;
+        /** share of all pixels where a channel differs by more than 48 levels, percent */
+        over48: number;
+        /** largest mean difference of an 8x8 block, levels */
+        block: number;
+        /** share of the frame the effect touches, percent */
+        lit: number;
+      }
+
+      function compare(a: Uint8ClampedArray, b: Uint8ClampedArray, base: Uint8ClampedArray, frame: number): Diff {
+        let sum = 0;
+        let sumLit = 0;
+        let lit = 0;
+        let over = 0;
+        const bw = Math.ceil(W / 8);
+        const blocks = new Float64Array(bw * Math.ceil(H / 8));
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const o = (y * W + x) * 4;
+            let d = 0;
+            let worst = 0;
+            let touched = false;
+            for (let c = 0; c < 3; c++) {
+              const e = Math.abs(a[o + c]! - b[o + c]!);
+              d += e;
+              if (e > worst) worst = e;
+              if (Math.abs(a[o + c]! - base[o + c]!) > 4 || Math.abs(b[o + c]! - base[o + c]!) > 4) touched = true;
+            }
+            d /= 3;
+            sum += d;
+            if (touched) {
+              lit++;
+              sumLit += d;
+            }
+            if (worst > 48) over++;
+            blocks[Math.floor(y / 8) * bw + Math.floor(x / 8)]! += d / 64;
+          }
+        }
+        let block = 0;
+        for (const v of blocks) if (v > block) block = v;
+        const n = W * H;
+        const r = (v: number) => Math.round(v * 1000) / 1000;
+        return { frame, mean: r(sum / n), meanLit: r(lit ? sumLit / lit : 0), over48: r((over / n) * 100), block: r(block), lit: r((lit / n) * 100) };
+      }
+
+      let pair: { gl: Application; cv: Application } | undefined;
+
+      /**
+       * Run one recipe on WebGL1 and on Canvas with the same seed and compare
+       * the frames. Returns the difference per compared frame and a PNG data URL
+       * of WebGL1 | Canvas | difference x4 for the worst one.
+       */
+      async function parity(slug: string, frames: number[] = [45, 120, 200]) {
+        const recipe = RECIPES.find((r) => r.slug === slug);
+        if (!recipe) throw new Error(`no recipe '${slug}'`);
+        pair ??= { gl: await makeApp('webgl1'), cv: await makeApp('canvas') };
+        const { gl, cv } = pair;
+        gl.render();
+        const base = pixels(gl).slice();
+        // no particle budget here: the check is about how a particle is drawn
+        const sg = await play(gl, recipe, { maxParticles: Infinity });
+        const sc = await play(cv, recipe, { maxParticles: Infinity });
+        const diffs: Diff[] = [];
+        let sheet = '';
+        let worst = -1;
+        let alive = 0;
+        const last = Math.max(...frames);
+        for (let f = 1; f <= last; f++) {
+          sg.step(f / 60);
+          sc.step(f / 60);
+          // the simulation runs inside the render, so every frame is rendered
+          gl.render();
+          cv.render();
+          if (!frames.includes(f)) continue;
+          const a = pixels(gl).slice();
+          const b = pixels(cv).slice();
+          const d = compare(a, b, base, f);
+          diffs.push(d);
+          alive = Math.max(alive, sc.alive());
+          if (d.meanLit > worst) {
+            worst = d.meanLit;
+            const out = document.createElement('canvas');
+            out.width = W * 3;
+            out.height = H;
+            const ctx = out.getContext('2d')!;
+            ctx.drawImage(gl.canvas, 0, 0, W, H);
+            ctx.drawImage(cv.canvas, W, 0, W, H);
+            const img = ctx.createImageData(W, H);
+            for (let i = 0; i < a.length; i += 4) {
+              for (let c = 0; c < 3; c++) img.data[i + c] = Math.min(255, Math.abs(a[i + c]! - b[i + c]!) * 4);
+              img.data[i + 3] = 255;
+            }
+            ctx.putImageData(img, W * 2, 0);
+            sheet = out.toDataURL('image/png');
+          }
+        }
+        const same = sg.alive() === sc.alive();
+        sg.destroy();
+        sc.destroy();
+        // a sprite sheet: its frames are usually drawn several times smaller than they are stored
+        const atlas = recipe.atlas !== undefined || Object.keys(recipe.systemAtlases ?? {}).length > 0;
+        return { slug, group: recipe.group, atlas, alive, sameCount: same, diffs, sheet };
+      }
+
+      // ---- bench: frame time at a particle count ----------------------------
+
+      let benchApp: { kind: Kind; resolution: number; app: Application } | undefined;
+
+      /**
+       * Play `slug` with its emission scaled by `factor` and time `frames`
+       * frames after a warm-up. `frameMs` is the median time from one animation
+       * frame to the next, so it includes what the browser does after the
+       * script returns (canvas raster). The WebGL renderers also wait for the
+       * GPU inside the frame. Run the browser with the frame rate limit off, or
+       * it only ever reads the display's interval.
+       */
+      async function bench(kind: Kind, slug: string, factor: number, frames = 90, warm = 150, resolution = 1) {
+        const recipe = RECIPES.find((r) => r.slug === slug);
+        if (!recipe) throw new Error(`no recipe '${slug}'`);
+        if (benchApp && (benchApp.kind !== kind || benchApp.resolution !== resolution)) {
+          benchApp.app.destroy(true);
+          benchApp = undefined;
+        }
+        if (!benchApp) {
+          benchApp = { kind, resolution, app: await makeApp(kind, resolution, false) };
+          document.getElementById('stage')!.replaceChildren(benchApp.app.canvas);
+        }
+        const app = benchApp.app;
+        const cpu = kind === 'canvas' || kind === 'webgl1';
+        // Counting particles on the GPU backends is a readback that stalls the
+        // frame, so they are counted in a pass of their own and timed without.
+        let counted = 0;
+        if (!cpu) {
+          const count = await play(app, recipe, { factor, maxParticles: Infinity });
+          for (let i = 0; i < warm + frames; i++) {
+            count.step(i / 60);
+            app.render();
+          }
+          // the readback lands a few frames after it is asked for
+          await new Promise((r) => setTimeout(r, 50));
+          count.step((warm + frames) / 60);
+          app.render();
+          counted = count.alive();
+          count.destroy();
+        }
+        const scene = await play(app, recipe, { factor, maxParticles: Infinity, stats: cpu });
+        let f = 0;
+        for (; f < warm; f++) {
+          scene.step(f / 60);
+          app.render();
+        }
+        const gl = kind === 'webgl1' || kind === 'webgl2' ? (app.renderer as unknown as { gl: WebGLRenderingContext }).gl : undefined;
+        const onePixel = new Uint8Array(4);
+        const gaps: number[] = [];
+        const script: number[] = [];
+        let alive = 0;
+        let prev = 0;
+        await new Promise<void>((done) => {
+          const tick = (now: number) => {
+            if (prev) gaps.push(now - prev);
+            prev = now;
+            const t0 = performance.now();
+            scene.step(f++ / 60);
+            app.render();
+            // WebGL returns before the GPU has drawn anything: reading one pixel
+            // back waits for it, so the frame's GPU time is inside the frame
+            if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
+            script.push(performance.now() - t0);
+            alive += scene.alive();
+            if (gaps.length < frames) requestAnimationFrame(tick);
+            else done();
+          };
+          requestAnimationFrame(tick);
+        });
+        const median = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1]!;
+        const out = {
+          kind,
+          slug,
+          factor,
+          // mean over the timed frames; the GPU backends report the separate count
+          alive: cpu ? Math.round(alive / script.length) : counted,
+          frameMs: median(gaps),
+          scriptMs: median(script),
+        };
+        scene.destroy();
+        return out;
+      }
+
+      // ---- the page itself: one recipe, live --------------------------------
+
+      const params = new URLSearchParams(location.search);
+      const kind = (params.get('renderer') ?? 'canvas') as Kind;
+      const slug = params.get('recipe') ?? 'coin-spark-trail';
+      const form = document.getElementById('bar') as HTMLFormElement;
+      const hud = document.getElementById('hud')!;
+      const pick = form.elements.namedItem('recipe') as HTMLSelectElement;
+      for (const r of RECIPES) pick.add(new Option(`${r.group} / ${r.title}`, r.slug));
+      pick.value = slug;
+      (form.elements.namedItem('renderer') as HTMLSelectElement).value = kind;
+      form.addEventListener('change', () => form.submit());
+
+      const lab = {
+        slugs: RECIPES.map((r) => r.slug),
+        groups: Object.fromEntries(RECIPES.map((r) => [r.slug, r.group])),
+        ready: false,
+        error: '',
+        parity,
+        bench,
+      };
+      (window as unknown as { __lab: typeof lab }).__lab = lab;
+
+      async function boot() {
+        registerPylinka();
+        // ?idle: the scripts drive parity() and bench() themselves
+        if (params.has('idle')) {
+          hud.textContent = 'idle';
+          lab.ready = true;
+          return;
+        }
+        const recipe = RECIPES.find((r) => r.slug === slug) ?? RECIPES[0]!;
+        const app = await makeApp(kind, Math.min(window.devicePixelRatio || 1, 2));
+        document.getElementById('stage')!.appendChild(app.canvas);
+        const scene = await play(app, recipe, { seed: 1234 });
+        const world = app.stage.children[app.stage.children.length - 1]!;
+        if (params.has('mask')) {
+          // a pixi mask on the layer the particles are in: on canvas it is a clip path
+          const hole = new Graphics().circle(W / 2, H / 2, 130).fill({ color: 0xffffff });
+          app.stage.addChild(hole);
+          world.mask = hole;
+        }
+        // a pixi filter over the particle layer
+        if (params.has('blur')) world.filters = [new BlurFilter({ strength: 4 })];
+        let frame = 0;
+        let last = performance.now();
+        let fps = 0;
+        const at = Number(params.get('at') ?? 0);
+        if (at > 0) {
+          // ?at=N: N fixed steps, then hold that frame (for screenshots)
+          for (; frame < at; frame++) {
+            scene.step(frame / 60);
+            app.render();
+          }
+          if (params.has('rt')) {
+            // the particle layer drawn into a render texture, shown small in the corner
+            const tex = app.renderer.generateTexture({ target: world, frame: new Rectangle(0, 0, W, H), resolution: 1 });
+            const thumb = new Sprite(tex);
+            thumb.scale.set(0.4);
+            thumb.position.set(W * 0.6 - 4, H * 0.6 - 4);
+            app.stage.addChild(new Graphics().rect(thumb.x - 1, thumb.y - 1, W * 0.4 + 2, H * 0.4 + 2).fill({ color: 0x000000 }).stroke({ color: 0xffffff, width: 1 }));
+            app.stage.addChild(thumb);
+            app.render();
+          }
+          hud.textContent = `${app.renderer.name} · frame ${at} · alive ${scene.alive()}`;
+          lab.ready = true;
+          return;
+        }
+        const tick = () => {
+          scene.step(frame++ / 60);
+          app.render();
+          if (frame % 30 === 0) {
+            const now = performance.now();
+            fps = 30000 / (now - last);
+            last = now;
+            const culled = scene.culled();
+            hud.textContent =
+              `${app.renderer.name} · ${fps.toFixed(0)} fps · alive ${scene.alive()}` + (culled ? ` · culled ${culled}` : '');
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        lab.ready = true;
+      }
+      boot().catch((e) => {
+        lab.error = String(e);
+        hud.textContent = 'ERROR: ' + String(e);
+        console.error(e);
+      });
+    </script>
+  </body>
+</html>

@@ -66,6 +66,15 @@ export interface CreateOptions {
    * show `stats`: `aliveCount` and `overflowCount` then stay 0 on the GPU backends.
    */
   stats?: boolean;
+  /**
+   * Canvas renderer only: the most particles drawn per frame, summed over every
+   * Pylinka view on that renderer (default 2000). Above it each system draws a
+   * fixed subset of its particles, `stats.culledCount` says how many were left
+   * out, and one console warning names the limit. The simulation is not
+   * changed. The value belongs to the renderer, so the last one passed is in
+   * force; `Infinity` or 0 turns the limit off.
+   */
+  canvasMaxParticles?: number;
 }
 
 /** Editor-exported project JSON carries per-system textures (not part of the
@@ -221,7 +230,9 @@ function buildSystem(
   }
   if (resolved.device === undefined || resolved.device === null) {
     throw new Error(
-      `The host renderer exposed no ${resolved.kind === 'webgpu' ? 'GPUDevice' : 'WebGL context'} — ` +
+      `The host renderer exposed no ${
+        resolved.kind === 'webgpu' ? 'GPUDevice' : resolved.kind === 'canvas' ? 'canvas context' : 'WebGL context'
+      } — ` +
         'pass a constructed pixi Renderer (await app.init() first).',
     );
   }
@@ -239,12 +250,13 @@ function buildSystem(
     ...(mask !== undefined ? { mask } : {}),
     ...(subParent !== undefined ? { subParent } : {}),
     ...(opts.stats === false ? { stats: false } : {}),
+    ...(opts.canvasMaxParticles !== undefined ? { canvasMaxParticles: opts.canvasMaxParticles } : {}),
   });
   view.sim = sim;
   return new SystemHandle(view, sim, knobs);
 }
 
-/** Load the SimBackend the host renderer needs (the WebGL1 one is a lazy chunk). */
+/** Load the SimBackend the host renderer needs (the WebGL1 and Canvas ones are lazy chunks). */
 async function loadBackendFor(opts: CreateOptions): Promise<void> {
   // no renderer: let buildSystem throw its own, clearer error
   if (opts.renderer === undefined || opts.renderer === null) return;

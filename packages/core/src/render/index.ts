@@ -7,7 +7,7 @@
  * import { registerPylinka, createPylinka } from '@pylinka/core/pixi';
  * registerPylinka();                       // once, before app init
  * const app = new Application();
- * await app.init({ ... });                 // WebGPU or WebGL — backend follows
+ * await app.init({ ... });                 // WebGPU, WebGL or Canvas — backend follows
  * const fx = await createPylinka(project, { renderer: app.renderer });
  * app.stage.addChild(fx.systems['sparks'].view);
  * app.ticker.add((t) => fx.update(t.deltaMS / 1000));
@@ -18,7 +18,7 @@ export { ParticleView } from './particle-view.js';
 export { PylinkaRenderPipe } from './pipe.js';
 export { PylinkaApplicationPlugin } from './plugin.js';
 export { registerPylinka, unregisterPylinka } from './register.js';
-export { resolveBackend, type ResolvedBackend } from './backend.js';
+export { resolveBackend, isCanvasRenderer, type ResolvedBackend } from './backend.js';
 export { ensureSimBackend, registerCompiledBackends } from './backends.js';
 export {
   createPylinka,

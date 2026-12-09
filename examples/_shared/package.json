@@ -7,6 +7,6 @@
   "dependencies": {
     "@pylinka/core": "workspace:*",
     "@pylinka/graph": "workspace:*",
-    "pixi.js": "^8.19.0"
+    "pixi.js": "^8.23.0"
   }
 }

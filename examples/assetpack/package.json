@@ -15,7 +15,7 @@
   "dependencies": {
     "@pylinka/core": "workspace:*",
     "@pylinka/graph": "workspace:*",
-    "pixi.js": "^8.19.0"
+    "pixi.js": "^8.23.0"
   },
   "devDependencies": {
     "@assetpack/core": "^1.7.0",

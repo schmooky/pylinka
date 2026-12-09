@@ -49,14 +49,69 @@ fx.params.set('windPower', 40);                 // live, zero recompile</code></
   <table>
     <thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td><code>renderer</code></td><td>pixi Renderer</td><td>required. The backend and the device or context come from it: WebGPU shares the device, WebGL shares the GL context</td></tr>
+      <tr><td><code>renderer</code></td><td>pixi Renderer</td><td>required. The backend and the device or context come from it: WebGPU shares the device, WebGL shares the GL context, Canvas draws into pixi's 2D context</td></tr>
       <tr><td><code>fixedStep</code></td><td>number</td><td>seconds; enables deterministic fixed-step mode</td></tr>
       <tr><td><code>maxDt</code></td><td>number</td><td>dt clamp, default 0.05</td></tr>
       <tr><td><code>seed</code></td><td>number</td><td>deterministic base seed (capture mode)</td></tr>
       <tr><td><code>onDeviceLost</code></td><td><code>() =&gt; void</code></td><td>WebGPU device-loss hook</td></tr>
+      <tr><td><code>canvasMaxParticles</code></td><td>number</td><td>Canvas renderer only: particles drawn per frame over every Pylinka view on the renderer, default 2000. Above it some are left out (<code>stats.culledCount</code>). <code>Infinity</code> or <code>0</code> turns the budget off. See <a href="#fallback-tiers">Fallback tiers</a></td></tr>
       <tr><td><code>stats</code></td><td>boolean</td><td>default <code>true</code>. Read particle counts back from the GPU into <code>stats</code>. On WebGL2 this is a synchronous <code>getBufferSubData</code> every 30 frames, which stalls the pipeline. Pass <code>false</code> in production builds that do not show stats</td></tr>
     </tbody>
   </table>
+
+  <h2 id="fallback-tiers">Fallback tiers: WebGL1 and Canvas</h2>
+  <p>
+    <code>createPylinka</code> follows whatever renderer pixi ended up with. Two of them cannot run
+    the compiled graph, and get a CPU simulation of the interpreted node set
+    (<code>INTERPRETED_KINDS</code> in <code>@pylinka/core/webgl</code>) instead. Nothing to
+    configure: the tier is picked when the effect is created, and its code is a chunk only that
+    host downloads.
+  </p>
+  <table>
+    <thead><tr><th>pixi renderer</th><th>Simulation</th><th>Draw</th><th>Particles at 60 fps</th></tr></thead>
+    <tbody>
+      <tr><td>WebGPU</td><td>compiled, compute kernels</td><td>one instanced draw</td><td>not measured here</td></tr>
+      <tr><td>WebGL (WebGL2)</td><td>compiled, transform feedback</td><td>one instanced draw</td><td>176,000 (145,000 on a slow CPU)</td></tr>
+      <tr><td>WebGL, <code>preferWebGLVersion: 1</code> or no WebGL2</td><td>CPU, interpreted node set</td><td>one instanced WebGL1 draw</td><td>216,000 (56,000 on a slow CPU)</td></tr>
+      <tr><td>Canvas (<code>preference: 'canvas'</code>, pixi 8.16+)</td><td>CPU, interpreted node set</td><td>one <code>drawImage</code> per particle</td><td>22,000 (6,100 on a slow CPU, 3,400 with no GPU either)</td></tr>
+    </tbody>
+  </table>
+  <p>
+    Small additive sprites, nothing else in the frame, 640 x 400 px, Apple M4, Chrome 158; "slow CPU"
+    is Chrome's 4x CPU throttle. Large sprites cost by the pixel on every tier, and on Canvas without
+    a GPU a few hundred screen-filling puffs fill a frame. The full table and how it was measured are
+    in the <a href="https://github.com/schmooky/pylinka/tree/main/packages/core#canvas-how-many-particles">core README</a>.
+    That is why a Canvas renderer has a particle budget, <code>canvasMaxParticles</code>.
+  </p>
+  <h3>What the Canvas tier supports</h3>
+  <table>
+    <thead><tr><th>Feature</th><th>On Canvas</th></tr></thead>
+    <tbody>
+      <tr><td>Interpreted node set: forces, fields, turbulence, colliders, ramps and eases, spin</td><td>works, same simulation as WebGL1</td></tr>
+      <tr><td>Soft sprite, textures, atlases (<code>once</code>, <code>loop</code>, <code>hold</code>)</td><td>works</td></tr>
+      <tr><td>Emission masks, sub-emitters, trails</td><td>works</td></tr>
+      <tr><td>Blend modes <code>add</code>, <code>screen</code>, <code>multiply</code>, <code>normal</code></td><td>works on an opaque backdrop</td></tr>
+      <tr><td><code>f32</code> and <code>vec2</code> knobs, <code>apply</code>, <code>follow</code>, <code>spawnBurst</code>, <code>seed</code>, <code>fixedStep</code></td><td>works</td></tr>
+      <tr><td>Scene order, pixi <code>Graphics</code> masks, render textures, <code>resolution</code></td><td>works</td></tr>
+      <tr><td>Colour over life</td><td>degrades: rounded to at most 64 steps. Alpha is exact</td></tr>
+      <tr><td>Large effects</td><td>degrades: above <code>canvasMaxParticles</code> some particles are not drawn</td></tr>
+      <tr><td>Coloured frames over 256 px, or from another origin without CORS</td><td>degrades: tinted at reduced size, or by compositing</td></tr>
+      <tr><td>Blend modes on a transparent canvas</td><td>degrades: differs from WebGL where the backdrop is transparent</td></tr>
+      <tr><td>Compiled-only nodes, other knob types</td><td>off, with one <code>console.warn</code> per system</td></tr>
+      <tr><td>Pixi filters over the view</td><td>off: pixi's canvas renderer skips what it cannot express in Canvas 2D (<code>BlurFilter</code> among them)</td></tr>
+      <tr><td>Container alpha and tint on the view</td><td>off, as on every backend</td></tr>
+      <tr><td><code>@pylinka/revoltfx</code> effects</td><td>off: their graphs need the compiled backends</td></tr>
+      <tr><td>Standalone <code>@pylinka/core/gpu</code> and <code>/webgl</code></td><td>off: they throw without a GPU context</td></tr>
+    </tbody>
+  </table>
+  <p>
+    The WebGL1 tier has the same simulation and none of the drawing limits: one instanced draw,
+    exact colour, no budget. The caveats of both tiers are in the
+    <a href="https://github.com/schmooky/pylinka/tree/main/packages/core#webgl1">core README</a>.
+    To see what a device on either tier will show, pick <em>Canvas 2D</em> under
+    Configure, Preview in the <a href="/editor">editor</a>, or pass
+    <code>preference: 'canvas'</code> or <code>preferWebGLVersion: 1</code> to pixi.
+  </p>
 
   <h2>PylinkaRuntime</h2>
   <pre><code>interface PylinkaRuntime &#123;
@@ -78,7 +133,7 @@ fx.params.set('windPower', 40);                 // live, zero recompile</code></
   spawnBurst(count: number): void;
   restart(): void;                          // pool + scheduler reset
   apply(project: PylinkaProject): boolean;  // live edit — zero recompile for value edits
-  readonly stats: &#123; aliveCount: number; overflowCount: number; gpuMs: number | null &#125;;
+  readonly stats: &#123; aliveCount: number; overflowCount: number; gpuMs: number | null; culledCount?: number &#125;;
   destroy(): void;
 &#125;</code></pre>
   <p>
@@ -86,7 +141,8 @@ fx.params.set('windPower', 40);                 // live, zero recompile</code></
     Refreshing them is not free. WebGPU copies the counters back asynchronously, but WebGL2 has no async
     readback and does a synchronous <code>getBufferSubData</code> that stalls the GPU pipeline. Pass
     <code>stats: false</code> to <code>createPylinka</code> to turn the refresh off; the counts then stay 0.
-    The WebGL1 CPU backend counts for free either way.
+    The WebGL1 and Canvas CPU backends count for free either way. <code>culledCount</code> is set on
+    Canvas only: the particles the last frame left out to stay inside the particle budget.
   </p>
 
   <h2>KnobBus</h2>

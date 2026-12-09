@@ -4,19 +4,38 @@
  * WebGL2 transform-feedback backend in the same GL context (so scene
  * interleaving works); a WebGL1 renderer (pixi's `preferWebGLVersion: 1`, or a
  * device without WebGL2) gets the CPU simulation with a WebGL1 draw, in the
- * same context. Device is left opaque here — it is handed to the SimBackend
- * factory.
+ * same context; a Canvas renderer (`preference: 'canvas'`, pixi 8.16 or later)
+ * gets the same CPU simulation drawn with Canvas 2D. Device is left opaque
+ * here — it is handed to the SimBackend factory.
  */
 import { RendererType, type Renderer, type WebGLRenderer, type WebGPURenderer } from 'pixi.js';
 import type { SimBackendKind } from './sim.js';
 
 export interface ResolvedBackend {
   kind: SimBackendKind;
-  /** GPUDevice (webgpu), WebGL2RenderingContext (webgl2) or WebGLRenderingContext (webgl1); opaque to core. */
+  /**
+   * GPUDevice (webgpu), WebGL2RenderingContext (webgl2), WebGLRenderingContext
+   * (webgl1) or pixi's CanvasContextSystem (canvas); opaque to core.
+   */
   device: unknown;
 }
 
+/**
+ * `RendererType.CANVAS`. Read at run time, with the number as a fallback: the
+ * peer range is pixi ^8 and the member only exists from 8.16, where it is 4.
+ */
+const CANVAS_TYPE: number = (RendererType as { CANVAS?: number }).CANVAS ?? 4;
+
+/** True for pixi's Canvas 2D renderer. */
+export function isCanvasRenderer(renderer: { type?: number }): boolean {
+  return renderer.type === CANVAS_TYPE;
+}
+
 export function resolveBackend(renderer: Renderer): ResolvedBackend {
+  if (isCanvasRenderer(renderer)) {
+    const device: unknown = (renderer as unknown as { canvasContext?: unknown }).canvasContext;
+    return { kind: 'canvas', device };
+  }
   if (renderer.type === RendererType.WEBGPU) {
     const device: unknown = (renderer as WebGPURenderer).gpu.device;
     return { kind: 'webgpu', device };

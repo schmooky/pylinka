@@ -9,13 +9,13 @@
 import { create } from 'zustand';
 
 /** Which simulation backend the preview runs. Persisted per browser. */
-export type BackendChoice = 'webgl' | 'webgpu' | 'webgl2';
+export type BackendChoice = 'webgl' | 'webgpu' | 'webgl2' | 'canvas';
 const BACKEND_KEY = 'pylinka.editor.backend';
 
 function initialBackend(): BackendChoice {
   try {
     const v = localStorage.getItem(BACKEND_KEY);
-    if (v === 'webgl' || v === 'webgpu' || v === 'webgl2') return v;
+    if (v === 'webgl' || v === 'webgpu' || v === 'webgl2' || v === 'canvas') return v;
   } catch {
     /* no storage — the default is fine */
   }
