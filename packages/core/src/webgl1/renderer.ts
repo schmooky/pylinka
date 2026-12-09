@@ -195,11 +195,11 @@ export class CpuRenderer {
       this.tex = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      // same upload as the interpreted engine: image-space uv, straight alpha
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      // same upload as the interpreted engine: image-space uv (no flip, so
+      // v = 0 is the top row of the image), straight alpha
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a.image);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       // WebGL1 cannot mip or wrap a non-power-of-two texture: linear + clamp only
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
