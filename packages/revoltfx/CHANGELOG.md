@@ -1,5 +1,11 @@
 # @pylinka/revoltfx
 
+## 0.1.1
+
+### Patch Changes
+
+- [#38](https://github.com/schmooky/pylinka/pull/38) [`11e63b9`](https://github.com/schmooky/pylinka/commit/11e63b9b4509fcab4e184f1b8940093cc81f4129) Thanks [@igaming-bulochka](https://github.com/igaming-bulochka)! - The README now says what happens on the CPU backends. Converted effects need WebGPU or WebGL2. On a WebGL1 renderer and on pixi's Canvas renderer the effect is created, `createPylinka` warns about the nodes it skips, and what draws is not the effect. No code change.
+
 ## 0.1.0
 
 ### Minor Changes
