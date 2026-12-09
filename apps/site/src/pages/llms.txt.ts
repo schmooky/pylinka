@@ -14,6 +14,7 @@ Key facts:
 - 2D only: state is vec2, there is no vec3. It compiles particle graphs rather than acting as a general GPGPU framework, so you get analytic force fields and simple solid bounds instead of a physics solver.
 - Particles can react to the world: \`field.obstacle\` is a moving body with a push, a swirl and a carry term that gives it a bow wave and a wake, and \`output.collidePlane\`/\`collideRect\`/\`collideCircle\` give floors, walls, boxes and discs with restitution and friction. Their geometry reads in world or emitter space. Bind a vec2 knob to drive any of it from a cursor.
 - Backend follows the host PixiJS renderer: a WebGL app gets the WebGL2 sim in the same GL context, a WebGPU app shares the device.
+- Fallback tiers under \`createPylinka\`: a WebGL1 renderer and pixi's Canvas renderer (pixi 8.16+) both get a CPU simulation of the interpreted node set. WebGL1 draws it with one instanced call, Canvas with one drawImage per particle and a particle budget (\`canvasMaxParticles\`, default 2000). Compiled-only nodes do nothing on these tiers.
 - Context loss is handled: a lost WebGL context stops the effect, and the effect rebuilds itself when the browser restores it. WebGPU device loss is reported to the host, which owns the device.
 - Supports textured sprite sequences (a random spinning coin, for instance) through a uniform atlas grid.
 - License: MIT. Repository: https://github.com/schmooky/pylinka

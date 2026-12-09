@@ -52,7 +52,7 @@
   "devDependencies": {
     "@pylinka/core": "workspace:*",
     "@pylinka/format": "workspace:*",
-    "pixi.js": "^8"
+    "pixi.js": "^8.23.0"
   },
   "peerDependencies": {
     "@pylinka/core": "workspace:^",

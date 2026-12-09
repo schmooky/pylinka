@@ -83,6 +83,7 @@ const BACKEND_LABEL: Record<BackendChoice, string> = {
   webgl: 'WebGL · interpreted',
   webgpu: 'WebGPU · compiled',
   webgl2: 'WebGL2 · compiled',
+  canvas: 'Canvas 2D · CPU',
 };
 
 /** The single active pointer tool for the preview. Scroll always zooms; Fit resets. */
@@ -404,7 +405,7 @@ export function Preview() {
           // animated atlases, emission masks, and sub-emitters all supported.
           const ch = await createCompiledParticles(canvas, effective(proj), {
             systemName: sys.name,
-            backend: chosen,
+            backend: chosen === 'webgpu' ? 'webgpu' : 'webgl2',
             ...(atlas
               ? {
                   atlas: {

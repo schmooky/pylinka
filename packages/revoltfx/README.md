@@ -36,7 +36,10 @@ console.table(torch.issues);
 [MAPPING.md](./MAPPING.md) maps each RevoltFX setting to Pylinka, says how
 faithful the mapping is, and lists what Pylinka cannot express yet (draw
 order by age, a child reading its parent particle's rotation). Converted
-effects need WebGPU or WebGL2. The WebGL1 CPU backend does not run these graphs.
+effects need WebGPU or WebGL2. The CPU backends that `createPylinka` uses on a WebGL1 renderer and
+on pixi's Canvas renderer do not run these graphs: the effect is created, a warning names the
+skipped nodes, and what draws is not the effect. On those devices keep revolt-fx itself, or skip
+the effect.
 
 The test fixtures are the official RevoltFX example bundle and spritesheet
 (bma73/revolt-fx-examples, MIT, see `test/fixtures/LICENSE-revolt-fx-examples.md`).

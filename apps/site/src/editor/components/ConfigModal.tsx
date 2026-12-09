@@ -232,10 +232,11 @@ export function ConfigModal() {
                     value={backend}
                     onChange={(e) => setBackend(e.target.value as BackendChoice)}
                     className="sel sel-wide"
-                    title="Compiled backends run the graph as generated GPU code and cover the whole catalog; the interpreted one recognises common node patterns and lives on its own canvas.">
+                    title="Compiled backends run the graph as generated GPU code and cover the whole catalog; the interpreted one recognises common node patterns and lives on its own canvas. Canvas 2D is the last fallback: the same node patterns, simulated on the CPU and drawn without a GPU.">
                     <option value="webgl">WebGL · interpreted</option>
                     <option value="webgl2">WebGL2 · compiled</option>
                     <option value="webgpu">WebGPU · compiled</option>
+                    <option value="canvas">Canvas 2D · CPU</option>
                   </select>
                 </label>
                 <BackgroundSettings />

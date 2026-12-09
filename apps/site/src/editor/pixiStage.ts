@@ -27,8 +27,12 @@ import type { EditorProject } from './types';
 export interface PixiStageOptions {
   canvas: HTMLCanvasElement;
   project: EditorProject;
-  /** 'webgl2' | 'webgpu' — which renderer pixi should build */
-  backend: 'webgl2' | 'webgpu';
+  /**
+   * Which renderer pixi should build. 'canvas' is pixi's Canvas 2D renderer,
+   * where Pylinka simulates on the CPU and draws with `drawImage`: what a
+   * device without a working GPU context shows.
+   */
+  backend: 'webgl2' | 'webgpu' | 'canvas';
   textures?: Record<string, { image: TexImageSource | string; cols?: number; rows?: number; pad?: number; fps?: number }>;
   masks?: Record<string, CompiledMaskOptions>;
   /** checkerboard colours and square size, in CSS px */
@@ -89,7 +93,7 @@ export async function createPixiStage(opts: PixiStageOptions): Promise<PixiStage
   const app = new Application();
   await app.init({
     canvas: opts.canvas,
-    preference: opts.backend === 'webgpu' ? 'webgpu' : 'webgl',
+    preference: opts.backend === 'webgpu' ? 'webgpu' : opts.backend === 'canvas' ? 'canvas' : 'webgl',
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     // pixi must NOT write canvas.style: the element is laid out by the editor
     // (a flex child filling the preview pane), and an inline width would fight

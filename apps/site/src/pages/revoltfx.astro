@@ -1,7 +1,7 @@
 ---
 // RevoltFX bundles played through Pylinka (@pylinka/revoltfx). Not in the nav
 // yet: a demo of the adapter. ?effect=<name> picks one, ?kind=sequence picks
-// the sequence when a name is both, ?renderer=webgl|webgl1 picks the renderer,
+// the sequence when a name is both, ?renderer=webgl|webgl1|canvas picks the renderer,
 // ?compare=0 hides the reference: by default the real revolt-fx package plays
 // the same effect on the left half, Pylinka on the right.
 // Assets: the official RevoltFX example bundle (bma73/revolt-fx-examples, MIT).
@@ -59,7 +59,8 @@
       async function boot() {
         const params = new URLSearchParams(location.search);
         const webgl1 = params.get('renderer') === 'webgl1';
-        const preference = params.get('renderer') === 'webgl' || webgl1 ? 'webgl' : 'webgpu';
+        const canvas = params.get('renderer') === 'canvas';
+        const preference = canvas ? 'canvas' : params.get('renderer') === 'webgl' || webgl1 ? 'webgl' : 'webgpu';
         const [bundle, sheet] = await Promise.all([
           fetch('/revoltfx/default-bundle.json').then((r) => r.json() as Promise<RfxBundle>),
           fetch('/revoltfx/revoltfx-spritesheet.json').then((r) => r.json() as Promise<SheetData>),

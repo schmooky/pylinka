@@ -142,7 +142,8 @@ function PylinkaNodeInner({ data, selected }: NodeProps) {
    * which nodes are inert, and only while that backend is the one running.
    */
   const backend = usePreview((s) => s.backend);
-  const inert = backend === 'webgl' && node !== undefined && !isInterpreted(node.kind);
+  // Canvas 2D runs the same interpreted node set, on the CPU
+  const inert = (backend === 'webgl' || backend === 'canvas') && node !== undefined && !isInterpreted(node.kind);
   const problems = useDiagnostics().byNode.get(nodeId) ?? [];
   const worst = problems.some((d) => d.severity === 'error') ? 'error' : problems.length ? 'warning' : null;
 
@@ -219,7 +220,7 @@ function PylinkaNodeInner({ data, selected }: NodeProps) {
               color: 'var(--color-muted-foreground)',
               background: 'var(--color-accent)',
             }}
-            title={`The interpreted WebGL backend does not run ${schema.label} — it recognises node patterns rather than evaluating the graph, so this node has no effect on the preview. Switch the backend under the preview to WebGL2 or WebGPU, which run the whole catalog.`}>
+            title={`The ${backend === 'canvas' ? 'Canvas 2D' : 'interpreted WebGL'} backend does not run ${schema.label} — it recognises node patterns rather than evaluating the graph, so this node has no effect on the preview. Switch the backend under the preview to WebGL2 or WebGPU, which run the whole catalog.`}>
             inert
           </span>
         )}

@@ -16,6 +16,10 @@
  * and only the instanced draw touches GL, with the same re-sync after it. That
  * backend lives in webgl1-backend.ts and is loaded on demand by
  * `ensureSimBackend('webgl1')`, so a WebGPU or WebGL2 app never downloads it.
+ *
+ * Canvas: pixi's CanvasRenderer has no GL at all. The same CPU step runs and
+ * each particle is one Canvas 2D `drawImage` (canvas-backend.ts), loaded on
+ * demand by `ensureSimBackend('canvas')`.
  */
 import type { Renderer, WebGPURenderer } from 'pixi.js';
 import { WebGL2CompiledSim } from '../webgl2/engine.js';
@@ -306,8 +310,8 @@ export function registerCompiledBackends(): void {
 
 /**
  * Make sure a factory for `kind` is registered. The GPU factories are always
- * there; the WebGL1 CPU backend is a separate chunk, imported the first time a
- * WebGL1 host asks for it. A factory registered by the host wins.
+ * there; the two CPU backends are separate chunks, imported the first time a
+ * WebGL1 or Canvas host asks for one. A factory registered by the host wins.
  */
 export async function ensureSimBackend(kind: SimBackendKind): Promise<void> {
   registerCompiledBackends();
@@ -316,6 +320,11 @@ export async function ensureSimBackend(kind: SimBackendKind): Promise<void> {
     const { WebGL1SimBackend } = await import('./webgl1-backend.js');
     if (getSimBackendFactory('webgl1') === undefined) {
       registerSimBackend('webgl1', (deps) => new WebGL1SimBackend(deps));
+    }
+  } else if (kind === 'canvas') {
+    const { CanvasSimBackend } = await import('./canvas-backend.js');
+    if (getSimBackendFactory('canvas') === undefined) {
+      registerSimBackend('canvas', (deps) => new CanvasSimBackend(deps));
     }
   }
 }

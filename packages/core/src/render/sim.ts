@@ -18,10 +18,11 @@ import type { MaskTable } from '../compiled/mask.js';
 
 /**
  * Which simulation runs a system. 'webgpu' and 'webgl2' run the compiled graph
- * on the GPU. 'webgl1' simulates on the CPU from the interpreted node patterns
- * (webgl/support.ts lists them) and draws with a WebGL1 program.
+ * on the GPU. 'webgl1' and 'canvas' simulate on the CPU from the interpreted
+ * node patterns (webgl/support.ts lists them); 'webgl1' draws with a WebGL1
+ * program, 'canvas' with Canvas 2D `drawImage` into pixi's CanvasRenderer.
  */
-export type SimBackendKind = 'webgpu' | 'webgl2' | 'webgl1';
+export type SimBackendKind = 'webgpu' | 'webgl2' | 'webgl1' | 'canvas';
 
 /** A 2×3 affine (pixi worldTransform: a, b, c, d, tx, ty). */
 export interface Affine {
@@ -37,6 +38,12 @@ export interface SimStats {
   aliveCount: number;
   overflowCount: number;
   gpuMs: number | null;
+  /**
+   * Canvas only: particles alive but left out of the last frame because the
+   * renderer was over its particle budget (`CreateOptions.canvasMaxParticles`).
+   * 0 while under budget; undefined on the other backends, which draw all.
+   */
+  culledCount?: number;
 }
 
 /**
@@ -52,7 +59,10 @@ export interface SimBackend {
   spawnBurst(count: number): void;
   /** Emit + update GPU work for the pending prepare (§13.11 step 5). */
   simulate(): void;
-  /** Instanced draw into the host's open pass, using the view's transform. */
+  /**
+   * Draw into the host's open pass with the view's transform: one instanced
+   * draw on the GPU backends, one `drawImage` per particle on canvas.
+   */
   draw(worldTransform: Affine): void;
   /**
    * Re-read an edited project (§7.5): value edits are zero-recompile; a graph
@@ -68,7 +78,10 @@ export interface SimBackend {
 /** Everything a backend factory needs to build a SimBackend for one system. */
 export interface SimBackendDeps {
   backend: SimBackendKind;
-  /** 'webgpu' → GPUDevice; 'webgl2' → WebGL2RenderingContext; 'webgl1' → WebGLRenderingContext. Opaque here. */
+  /**
+   * 'webgpu' → GPUDevice; 'webgl2' → WebGL2RenderingContext; 'webgl1' →
+   * WebGLRenderingContext; 'canvas' → pixi's CanvasContextSystem. Opaque here.
+   */
   device: unknown;
   /** The host pixi Renderer — draw() records into its pass / restores state. */
   renderer: unknown;
@@ -94,10 +107,15 @@ export interface SimBackendDeps {
    * Read `stats.aliveCount` / `overflowCount` back from the GPU (default true).
    * WebGL2 has no async readback, so this is a synchronous `getBufferSubData`
    * that stalls the pipeline every 30 frames; WebGPU uses an async map. Set it
-   * false in production: the stats then stay at 0. The WebGL1 CPU backend
-   * counts for free and ignores this.
+   * false in production: the stats then stay at 0. The WebGL1 and Canvas CPU
+   * backends count for free and ignore this.
    */
   stats?: boolean;
+  /**
+   * Canvas only: particles the renderer draws per frame, over all Pylinka
+   * views on it, before some are left out. See `CreateOptions.canvasMaxParticles`.
+   */
+  canvasMaxParticles?: number;
 }
 
 export type SimBackendFactory = (deps: SimBackendDeps) => SimBackend;

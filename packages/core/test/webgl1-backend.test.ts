@@ -297,6 +297,41 @@ describe('WebGL1SimBackend — apply', () => {
   });
 });
 
+describe('atlas upload — image-space uv', () => {
+  // The render shaders address the atlas with v = 0 at the top row of the
+  // image, like the compiled backends and Canvas. That holds only when the
+  // upload does not flip: a flip draws frames upside down and counts rows from
+  // the bottom.
+  const flips = (fake: ReturnType<typeof fakeGl>) =>
+    fake.calls
+      .filter((c) => c.name === 'pixelStorei' && c.args[0] === 'UNPACK_FLIP_Y_WEBGL')
+      .map((c) => c.args[1]);
+  const image = { width: 8, height: 8 } as unknown as TexImageSource;
+
+  it('does not flip on the WebGL1 backend', () => {
+    const { gl } = backend({ atlas: { image, cols: 2, rows: 2 } });
+    expect(gl.count('texImage2D')).toBe(1);
+    expect(flips(gl)).toEqual([false]);
+  });
+
+  it('does not flip on the interpreted WebGL2 engine', () => {
+    class FakeWebGL2 {}
+    vi.stubGlobal('WebGL2RenderingContext', FakeWebGL2);
+    try {
+      const fake = fakeGl({ proto: FakeWebGL2.prototype });
+      const project = { params: [], systems: [system()] } as unknown as PylinkaProject;
+      const h = createParticles(fake.gl as unknown as WebGL2RenderingContext, project, {
+        atlas: { image, cols: 2, rows: 2, frameW: 4, frameH: 4 },
+      });
+      expect(fake.count('texImage2D')).toBeGreaterThanOrEqual(1);
+      expect(flips(fake)).not.toContain(true);
+      h.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('createParticles (standalone) — context choice', () => {
   const project = {
     format: 'pylinka/v1',

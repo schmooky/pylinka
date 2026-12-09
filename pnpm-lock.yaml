@@ -113,14 +113,14 @@ importers:
         specifier: ^5.1.0
         version: 5.18.2(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(rollup@4.62.2)(typescript@5.9.3)(yaml@2.9.0)
       pixi.js:
-        specifier: ^8.19.0
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
       playwright:
         specifier: 1.61.1
         version: 1.61.1
       revolt-fx:
         specifier: 1.3.6
-        version: 1.3.6(pixi.js@8.19.0)
+        version: 1.3.6(pixi.js@8.23.0)
       tailwindcss:
         specifier: ^4.0.0
         version: 4.3.2
@@ -137,8 +137,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/graph
       pixi.js:
-        specifier: ^8.19.0
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
 
   examples/announcer:
     dependencies:
@@ -149,8 +149,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/graph
       pixi.js:
-        specifier: ^8.19.0
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
     devDependencies:
       typescript:
         specifier: ^5.7.2
@@ -168,8 +168,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/graph
       pixi.js:
-        specifier: ^8.19.0
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
     devDependencies:
       '@assetpack/core':
         specifier: ^1.7.0
@@ -190,8 +190,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/graph
       pixi.js:
-        specifier: ^8.19.0
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
     devDependencies:
       typescript:
         specifier: ^5.7.2
@@ -225,8 +225,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/graph
       pixi.js:
-        specifier: ^8.19.0
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
     devDependencies:
       typescript:
         specifier: ^5.7.2
@@ -254,8 +254,8 @@ importers:
         specifier: ^0.1.71
         version: 0.1.71
       pixi.js:
-        specifier: ^8
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
 
   packages/format:
     dependencies:
@@ -281,8 +281,8 @@ importers:
         specifier: workspace:*
         version: link:../format
       pixi.js:
-        specifier: ^8
-        version: 8.19.0
+        specifier: ^8.23.0
+        version: 8.23.0
 
   tools/atlas-extract:
     dependencies:
@@ -1723,9 +1723,6 @@ packages:
   '@oslojs/encoding@1.1.0':
     resolution: {integrity: sha512-70wQhgYmndg4GCPxPPxPGevRKqTIJ2Nh4OkiMWmDAVYsTQ+Ta7Sq+rPevXyXGdzr30/qZBnyOalCszoMxlyldQ==}
 
-  '@pixi/colord@2.9.6':
-    resolution: {integrity: sha512-nezytU2pw587fQstUu1AsJZDVEynjskwOL+kibwcdxsMBFqPsFFNA7xl0ii/gXuDi6M0xj3mfRJj8pBSc2jCfA==}
-
   '@pixi/msdf-bmfont-xml@3.0.0':
     resolution: {integrity: sha512-h/FDfBnWiv4+5JNNsfYs3wpDYYOJCCd14PMbFpt1sHDfutJGZ6MvDvq5JI7pL6toX25uyGPV9ADMCdV1KCVulg==}
     hasBin: true
@@ -2236,8 +2233,8 @@ packages:
   '@webgpu/types@0.1.71':
     resolution: {integrity: sha512-mMy8/ODcKhab808co15eW+yN+HgXoQxRQHTiBV9Mrvl1r0ufnid7YOcI+gi4eUWSWl9ezD6TW2KXccrL8HCh2A==}
 
-  '@xmldom/xmldom@0.8.13':
-    resolution: {integrity: sha512-KRYzxepc14G/CEpEGc3Yn+JKaAeT63smlDr+vjB8jRfgTBBI9wRj/nkQEO+ucV8p8I9bfKLWp37uHgFrbntPvw==}
+  '@xmldom/xmldom@0.8.15':
+    resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
     engines: {node: '>=10.0.0'}
 
   '@xmldom/xmldom@0.9.10':
@@ -2543,6 +2540,9 @@ packages:
   color@4.2.3:
     resolution: {integrity: sha512-1rXeuUUiGGrykh+CeBdu5Ie7OJwinCgQY0bc7GCRxy5xVHy+moaqkpL/jqQq0MtQOeYcrqEz4abc5f0KtU7W4A==}
     engines: {node: '>=12.5.0'}
+
+  colord@2.14.1:
+    resolution: {integrity: sha512-oAnRdUZtIoONz9y5JZEM/Ogg4m/eYIvpCvzFZIFOPfraLqVYTmevf61yeIhcLq/9EXztGOwF4O36pCu143BqGw==}
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
@@ -3984,8 +3984,8 @@ packages:
     resolution: {integrity: sha512-o8mkY4E/+LNUf6LzX96ht6k6CEDi65k9G2rjMtBe9Oo+VPKSvl+0GKHuH/AlG+GA5LPG/i5hrekkxUc3s2HU+Q==}
     hasBin: true
 
-  pixi.js@8.19.0:
-    resolution: {integrity: sha512-pq1O6emA/GFjjeF+8d3Pb5t7knD8FsnfWGqQcRjYjsqFZ7QdzG1XgjLDUu0DFJRbafjV5+g8iNLFBx0b9649lg==}
+  pixi.js@8.23.0:
+    resolution: {integrity: sha512-RkWSwo+mAR0d7MKnJ20IjKkWGPdFh1C0adBRYYLa+SGdxTfbrr6RnQyZZRwjBaG/bDAIQqgBcTBbiNsN6iKFVQ==}
 
   pkg-types@1.3.1:
     resolution: {integrity: sha512-/Jm5M4RvtBFVkKWRu2BLUTNP8/M2a+UwuAX+ae4770q1qVGtfjG+WTCupoZixokjmHiry8uI+dlY8KXYV5HVVQ==}
@@ -6476,8 +6476,6 @@ snapshots:
 
   '@oslojs/encoding@1.1.0': {}
 
-  '@pixi/colord@2.9.6': {}
-
   '@pixi/msdf-bmfont-xml@3.0.0':
     dependencies:
       arabic-persian-reshaper: 1.0.1
@@ -7016,7 +7014,7 @@ snapshots:
 
   '@webgpu/types@0.1.71': {}
 
-  '@xmldom/xmldom@0.8.13': {}
+  '@xmldom/xmldom@0.8.15': {}
 
   '@xmldom/xmldom@0.9.10': {}
 
@@ -7394,6 +7392,8 @@ snapshots:
       color-convert: 2.0.1
       color-string: 1.9.1
     optional: true
+
+  colord@2.14.1: {}
 
   comma-separated-tokens@2.0.3: {}
 
@@ -9098,12 +9098,12 @@ snapshots:
     dependencies:
       pngjs: 6.0.0
 
-  pixi.js@8.19.0:
+  pixi.js@8.23.0:
     dependencies:
-      '@pixi/colord': 2.9.6
       '@types/earcut': 3.0.0
       '@webgpu/types': 0.1.71
-      '@xmldom/xmldom': 0.8.13
+      '@xmldom/xmldom': 0.8.15
+      colord: 2.14.1
       earcut: 3.2.3
       eventemitter3: 5.0.4
       gifuct-js: 2.1.2
@@ -9316,9 +9316,9 @@ snapshots:
 
   reusify@1.1.0: {}
 
-  revolt-fx@1.3.6(pixi.js@8.19.0):
+  revolt-fx@1.3.6(pixi.js@8.23.0):
     dependencies:
-      pixi.js: 8.19.0
+      pixi.js: 8.23.0
 
   rollup@4.62.2:
     dependencies:

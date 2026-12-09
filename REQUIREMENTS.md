@@ -53,6 +53,7 @@ Around the engine sits a static site with an `/editor` route (IndexedDB-cached p
 - **No depth sorting** of particles in v1. Additive/premultiplied blending is the recommended documented path; alpha-blended smoke will exhibit draw-order artifacts (§13.8).
 - **No sub-emitters / death-event chains** in v1. Candidate for M3.
 - **No GPU simulation on WebGL1.** The GPU fallback floor is WebGL2. A WebGL1 host gets a CPU simulation of the interpreted node set with a WebGL1 instanced draw (`webgl1` SimBackend), so an effect still plays, at CPU cost per particle and without the compiled-only nodes.
+- **No GPU at all on Canvas.** A pixi `CanvasRenderer` host (pixi 8.16 or later) gets the same CPU simulation drawn with Canvas 2D, one `drawImage` per particle (`canvas` SimBackend). It is the last tier: it exists so an effect is still there on a device where no GPU context starts, not to carry large effects. Its limits are in §7.7.
 
 ### 1.4 Target platforms & consumers (governs everything)
 
@@ -122,7 +123,7 @@ Typical slot VFX (coin trails, win bursts) needs 2k–20k alive particles; the T
 | **Param / Knob** | A named exposed control (`windPower`) with range + linear/log scale + default. Any value param can be **promoted** to a knob with one click — zero recompile (the uniform slot already exists). |
 | **Field** | An analytic or baked force generator sampled per-particle. A node family. |
 | **IR** | Backend-neutral intermediate representation the codegens consume. |
-| **Backend** | A codegen + execution strategy: `webgpu` (compute) or `webgl2` (transform feedback). A WebGL1 host gets the `webgl1` SimBackend, which compiles nothing: it runs the interpreted node set on the CPU (see §7.2). |
+| **Backend** | A codegen + execution strategy: `webgpu` (compute) or `webgl2` (transform feedback). A WebGL1 host gets the `webgl1` SimBackend and a Canvas host the `canvas` one. Neither compiles anything: both run the interpreted node set on the CPU (see §7.2). |
 | **Kernel** | A compiled GPU program pair: **emit** and **update** (compute shaders on WebGPU; TF vertex programs on WebGL2). |
 | **PipelineCache** | Cache of compiled pipelines keyed by (device, backend, graph hash). |
 | **UniformBus** | Runtime channel writing value + knob + system uniforms to the GPU once per frame. |
@@ -258,7 +259,7 @@ Pure function: `compile(bundle, catalog, target): CompiledSystem` (the bundle ca
 ### 7.2 Runtime services
 
 - **`Simulator`** — per-frame order per §13.11. dt policy: host rAF dt **clamped to 50 ms** default (configurable); optional **fixed-step mode** (accumulator) for deterministic capture/replay.
-- **`BackendProvider`** — host pixi WebGPU renderer → shared `renderer.gpu.device`; host pixi WebGL2 renderer → WebGL2 TF in the **same GL context** (M2); host pixi WebGL1 renderer (`context.webGLVersion === 1`) → the `webgl1` SimBackend: CPU simulation of the interpreted node set plus one instanced WebGL1 draw, in the same context; headless/standalone → own device, WebGPU preferred.
+- **`BackendProvider`** — host pixi WebGPU renderer → shared `renderer.gpu.device`; host pixi WebGL2 renderer → WebGL2 TF in the **same GL context** (M2); host pixi WebGL1 renderer (`context.webGLVersion === 1`) → the `webgl1` SimBackend: CPU simulation of the interpreted node set plus one instanced WebGL1 draw, in the same context; host pixi Canvas renderer (`RendererType.CANVAS`, pixi 8.16+, detected at run time because the peer range is `^8`) → the `canvas` SimBackend: the same CPU simulation, drawn into pixi's active 2D context between the scene's other draws (§7.7); headless/standalone → own device, WebGPU preferred.
 - **`TextureResolver`** — ACL for assets: prefer `Assets.cache[pixiAssetKey]` when present, else decode the blob/inline source.
 
 ### 7.3 Coordinate-space contract & moving emitters
@@ -280,7 +281,19 @@ Structural edit → debounce (200 ms) → async `compile` (Web Worker in the edi
 
 ### 7.6 Device loss
 
-WebGPU device loss is routine on mobile. On `device.lost`: BackendProvider re-acquires; pipelines rebuild from retained `CompiledSystem` sources (cheap — no graph recompile); pools reset; `onDeviceRestored` fires so hosts re-trigger ambient effects. PipelineCache entries are device-scoped. WebGL2 handles `webglcontextlost/restored` identically (M2). The `webgl1` SimBackend keeps its particle state on the CPU, so after a restore it rebuilds only its GL objects and carries on where it was.
+WebGPU device loss is routine on mobile. On `device.lost`: BackendProvider re-acquires; pipelines rebuild from retained `CompiledSystem` sources (cheap — no graph recompile); pools reset; `onDeviceRestored` fires so hosts re-trigger ambient effects. PipelineCache entries are device-scoped. WebGL2 handles `webglcontextlost/restored` identically (M2). The `webgl1` SimBackend keeps its particle state on the CPU, so after a restore it rebuilds only its GL objects and carries on where it was. The `canvas` SimBackend has no context to lose.
+
+### 7.7 The Canvas tier
+
+The `canvas` SimBackend shares the simulation, the node set, the knob rules and the `apply()` contract with `webgl1`; only the draw differs.
+
+- **Draw.** One `drawImage` per alive particle, in simulation order, under one `setTransform` for the system (a second one per particle only when a textured particle rotates). No `save()`/`restore()` per particle. `globalAlpha`, `globalCompositeOperation` and `imageSmoothingEnabled` are set by hand and put back, because pixi caches its own view of them.
+- **Not through pixi Sprites.** Pixi's canvas tint path keeps one tinted copy of a texture per colour, and a particle's colour changes every frame.
+- **Colour.** Canvas 2D cannot multiply an image by a colour as it draws. The colour ramp is rounded to at most 64 steps (neighbours at most 4 levels of 255 apart) and each step draws from a tinted copy of the frame, made on first use by multiplying the frame's pixels. All copies of one image share one canvas of at most 4 million pixels (16 MB), least recently drawn replaced first. Alpha is never rounded: it is `globalAlpha`. White particles use no copies.
+- **Blending.** `add` → `lighter`, `screen` → `screen`, `multiply` → `multiply`, `normal` → `source-over`. They match the GL blend functions on an opaque backdrop.
+- **Budget.** Cost is per particle, so a renderer has a particle budget (`CreateOptions.canvasMaxParticles`, default 2000, summed over every view drawn in the last 250 ms). Over it, each view draws the same fraction of its particles, chosen by seed so the set is stable from frame to frame; `stats.culledCount` reports how many were left out and one `console.warn` says so. The simulation is not thinned.
+- **Parity.** `pnpm --filter @pylinka/site check:canvas` renders recipes on `webgl1` and on `canvas` with one seed and a fixed step, and compares frames. Tolerance: mean difference over the pixels the effect touches at most 2 levels of 255 (12 for a recipe drawing from a sprite sheet, whose minified edges WebGL1 aliases and Canvas smooths), at most 0.5 % of the frame off by more than 48 levels, equal particle counts.
+- **Off.** Compiled-only nodes (as on `webgl1`), `@pylinka/revoltfx` effects (their graphs need the compiled backends), and the standalone entries: `@pylinka/core/gpu` and `@pylinka/core/webgl` need a GPU context and throw without one.
 
 ---
 
@@ -319,7 +332,7 @@ Adopts the **pixi-reels MDX/Astro recipe convention verbatim**, plus two enhance
 export type PortType = 'f32' | 'vec2' | 'vec4' | 'color' | 'bool';
 export type EvalTime = 'init' | 'update' | 'both';
 export type Impact = 'low' | 'medium' | 'high';
-export type Backend = 'webgpu' | 'webgl2'; // compile targets; the webgl1 SimBackend has none
+export type Backend = 'webgpu' | 'webgl2'; // compile targets; the webgl1 and canvas SimBackends have none
 
 export type Literal =
   | { t: 'f32';   v: number }

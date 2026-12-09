@@ -94,8 +94,10 @@ app.ticker.add((ticker) =&gt; pylinka.update(ticker.deltaMS / 1000));</code></pr
 
   <p>
     The backend comes from the renderer you pass. A WebGPU renderer shares its device, a WebGL
-    renderer gets the WebGL2 simulation in the same context. For headless use, pass an explicit
-    <code>device</code> instead of a <code>renderer</code>.
+    renderer gets the WebGL2 simulation in the same context. On a device where pixi falls back to
+    WebGL1 or to its Canvas renderer the effect still plays, simulated on the CPU, with fewer nodes
+    and far fewer particles: see <a href="/api#fallback-tiers">Fallback tiers</a>. For headless use,
+    pass an explicit <code>device</code> instead of a <code>renderer</code>.
   </p>
 
   <h2>Move the emitter, not the view</h2>
