@@ -11,8 +11,9 @@ export default defineConfig({
   trailingSlash: 'ignore',
   integrations: [
     react(),
-    // /capture and /editor are app pages, not content — keep them out of search.
-    sitemap({ filter: (page) => !/\/(capture|editor|canvas-lab)\/?$/.test(page) }),
+    // /capture and /editor are app pages, and the rest are test pages that carry
+    // noindex themselves: none of them is content, so keep them out of the sitemap.
+    sitemap({ filter: (page) => !/\/(capture|editor|canvas-lab|pixi-harness|revoltfx)\/?$/.test(page) }),
   ],
   vite: {
     plugins: [tailwindcss()],
